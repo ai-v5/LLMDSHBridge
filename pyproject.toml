@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llm-dsh-bridge"
+version = "0.1.0"
+description = "Reusable CLI and Agent Skill (Antigravity / Codex) to orchestrate DeepSeek Harness SDK sessions as a turn-based executor or supervised /goal daemon."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.0",
+]
+
+[project.optional-dependencies]
+dsh = [
+    "deepseek-harness",
+]
+
+[project.scripts]
+dsh-bridge = "llm_dsh_bridge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

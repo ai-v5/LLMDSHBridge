@@ -1,0 +1,31 @@
+{
+  "provider": "local-openai",
+  "model": "your-local-model-id",
+  "reasoning_effort": "max",
+  "max_tokens": 32768,
+  "profile": "sdk",
+  "dsh_bin": null,
+  "dsh_home": null,
+  "workdir": "./worker",
+  "runtime_cwd": "./worker",
+  "patches": [
+    "./sdk.patch.example.yml"
+  ],
+  "time_zone": "UTC",
+  "initialize_timeout_seconds": 120.0,
+  "request_timeout_seconds": 1800.0,
+  "shutdown_timeout_seconds": 12.0,
+  "approval_requests": true,
+  "allowed_tools": ["pwsh", "bash", "sh"],
+  "allowed_command_patterns": [
+    "python(\\.exe)? -B \\./lab\\.py (status|test|bench)( [a-z0-9-]+)?"
+  ],
+  "denied_command_patterns": [
+    "git push",
+    "rm -rf"
+  ],
+  "upstream_url": "http://127.0.0.1:8000",
+  "audit_proxy": false,
+  "audit_env_var": "DSH_AUDIT_BASE_URL",
+  "api_key_env_var": "DSH_API_KEY"
+}

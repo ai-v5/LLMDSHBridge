@@ -1,0 +1,45 @@
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      local-openai:
+        displayName: Local OpenAI Compatible
+        api: openai-completions
+        baseURL: !!js process.env.DSH_AUDIT_BASE_URL || "http://127.0.0.1:8000/v1"
+        apiKeyEnv: DSH_API_KEY
+        compat:
+          maxTokensField: max_tokens
+          supportsReasoningEffort: true
+          thinkingFormat: deepseek
+          supportsStore: false
+          supportsDeveloperRole: false
+        models:
+          - id: your-local-model-id
+            name: Local Model
+            contextWindow: 524288
+            maxTokens: 32768
+            input: [text]
+            reasoningEfforts:
+              max: max
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: local-openai
+    model: your-local-model-id
+    reasoningEffort: max
+- id: compaction-basic
+  name: '@deepseek-ai/dsh-compaction-basic'
+  config:
+    auto: true
+    thresholdRatio: 0.36
+    headroomTokens: 49152
+    retainTokens: 32768
+    summarizationProvider: local-openai
+    summarizationModel: your-local-model-id
+    maxTokens: 12288
+    compactionRetries: 1
+    maxOverflowRetries: 2
+- id: goal
+  name: '@deepseek-ai/dsh-goal'
+  config:
+    defaultMaxGoalRounds: 65536
