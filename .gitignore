@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+.venv/
+*.lock
+*.jsonl
+control/
+logs/
+STOP
+.dsh-bridge.json
+dsh-config.json
+sdk.patch.yml
