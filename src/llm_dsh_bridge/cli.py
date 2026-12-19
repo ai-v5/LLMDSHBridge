@@ -103,6 +103,61 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
+def turn_guidance(launcher: str | None, state_dir: str, prompt_file: str | None, run_key: str | None) -> str:
+    """Read optional operator guidance adjacent to a trusted, explicitly selected launcher.
+
+    The operator owns the directory, not the task. A claim records selection
+    for this turn, not successful model delivery or execution.
+    """
+    import hashlib
+    import os
+    import re
+    import time
+
+    if not launcher or not prompt_file or not run_key or not Path(launcher).is_absolute():
+        return ""
+    try:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", run_key):
+            return ""
+        root = Path(launcher).resolve(strict=True).parent / "turn-guidance"
+        if not root.is_dir() or root.resolve() != root:
+            return ""
+        state = Path(state_dir).resolve(strict=True)
+        source = Path(prompt_file).resolve(strict=True)
+        if state.parent != source.parent:
+            return ""
+        digest = lambda value: hashlib.sha256(value.encode("utf-8")).hexdigest()
+        identifier = digest(os.path.normcase(str(state)))
+        path = root / (identifier + ".json")
+        if not path.is_file() or path.resolve() != path or path.stat().st_size > 16384:
+            return ""
+        item = json.loads(path.read_bytes())
+        if (item["state"] != identifier or not time.time() < item["expires"] <= time.time()+86400
+                or source.name not in item["prompts"] or not isinstance(item["prompts"],list)
+                or not isinstance(item["policy"], str)):
+            return ""
+        notes = [item["policy"]]
+        tasks = item.get("once", [])
+        if not isinstance(tasks, list) or not all(
+            isinstance(t, dict) and isinstance(t.get("ref"), str) and isinstance(t.get("note"), str)
+            for t in tasks
+        ):
+            return ""
+        for task in tasks:
+            ref = task["ref"]
+            if not re.fullmatch("[a-f0-9]{64}", ref) or not isinstance(task["note"],str):
+                continue
+            try:
+                with (root / (identifier + "." + ref + ".issued")).open("x", encoding="ascii") as f:
+                    json.dump({"turn": digest(run_key), "at": time.time()}, f)
+            except FileExistsError:
+                continue
+            notes.append(task["note"])
+        return "\n\n" + "\n".join(notes)
+    except (OSError, RuntimeError, TypeError, ValueError, KeyError, UnicodeError):
+        return ""
+
+
 def _cmd_turn(args: argparse.Namespace) -> int:
     overrides: dict[str, Any] = {
         "provider": args.provider,
@@ -121,6 +176,7 @@ def _cmd_turn(args: argparse.Namespace) -> int:
     else:
         raise ValueError("Either --prompt or --prompt-file is required for 'turn'")
 
+    prompt_text += turn_guidance(cfg.dsh_bin, args.state_dir, args.prompt_file, args.run_key)
     summary = run_turn(
         cfg,
         prompt=prompt_text,
