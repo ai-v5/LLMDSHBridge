@@ -6,6 +6,21 @@ A lightweight, reusable CLI and Agent Skill for **Antigravity** and **Codex** bu
 
 ---
 
+## 单轮建议收件箱 / Optional turn advice
+
+`dsh-bridge advice` 从标准输入读取最多 4096 字节 UTF-8 正文，返回 JSON 编号和状态。它不会启动 DSH。以下 PowerShell 示例假定 `$launcher` 是配置中的启动器绝对路径，`$state` 是已有的状态目录。
+
+```powershell
+$target = @('--launcher', $launcher, '--state-dir', $state)
+$ticket = 'Consider the existing fast path.' | dsh-bridge advice @target --prompt-name next.txt --ttl 3600 | ConvertFrom-Json
+dsh-bridge advice @target --receipt $ticket.ref
+```
+
+- 仅在受信任的启动器目录使用。正文以明文独立保存在启动器旁的 `turn-guidance/advice-inbox` 中。不要写入凭据。状态目录可能复用时，传入 `--session-hash`，值为预期会话 ID 的 UTF-8 字节的 SHA-256 小写十六进制摘要。
+- 原有 `turn` 须指定 `--run-key` 和 `--prompt-file`。提示文件需与状态目录同级，文件名匹配任一 `--prompt-name`。状态目录或其父目录中存在 `STOP` 时跳过。原策略保持优先，每轮最多取一条。有效期为 1 至 86400 秒，默认 3600 秒。
+- `pending` 表示待取，`expired` 表示过期未取，`issued` 表示桥接器已取件。若在调用前或返回前发生异常，状态可能停在 `issued`。`completed` 表示对应轮次正常返回，`incomplete` 表示轮次返回但未正常完成或会话不符。回执不能证明建议获采纳。
+- 同一状态目录内，相同正文去除首尾空白后只生成一个编号，重复投递不会变更原会话、有效期或目标。文件留存期间，即使已过期也不会重新排队。
+
 ## 为什么做这个项目 / Why This Exists
 
 在 Antigravity 或 Codex 中使用昂贵的前沿模型（如 Gemini 4 Neon、Claude Opus 5.5）时，大量机械执行、参数扫描和试错循环会快速消耗额度。如果你有一套免费的本地/私有化 DSH 服务，直接绕开 `deepseek_harness` 连底层 `/v1/chat/completions` 会丢失 `/goal` 长跑、compaction 适配和工具权限审批。

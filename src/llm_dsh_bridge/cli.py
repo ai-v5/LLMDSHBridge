@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from . import advice
 from .config import DshSkillConfig, detect_dsh_bin, load_config
 from .runner import (
     enqueue_control,
@@ -177,6 +178,9 @@ def _cmd_turn(args: argparse.Namespace) -> int:
         raise ValueError("Either --prompt or --prompt-file is required for 'turn'")
 
     prompt_text += turn_guidance(cfg.dsh_bin, args.state_dir, args.prompt_file, args.run_key)
+    selected = advice.claim(cfg.dsh_bin, args.state_dir, args.prompt_file, args.run_key, args.session_id)
+    if selected:
+        prompt_text += selected.text
     summary = run_turn(
         cfg,
         prompt=prompt_text,
@@ -185,7 +189,27 @@ def _cmd_turn(args: argparse.Namespace) -> int:
         session_id=args.session_id,
         permission_mode=args.permission_mode,
     )
+    if selected:
+        selected.finish(summary)
     print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 0
+
+
+def _cmd_advice(args: argparse.Namespace) -> int:
+    try:
+        if args.receipt is not None:
+            ref = args.receipt
+        else:
+            data = sys.stdin.buffer.read(4097)
+            if len(data) > 4096:
+                raise ValueError("Oversize advice")
+            ref = advice.publish(args.launcher, args.state_dir, args.prompt_name,
+                                 data.decode("utf-8"), args.ttl, session_hash=args.session_hash)
+        record = advice.status(args.launcher, args.state_dir, ref)
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, OverflowError):
+        print("Advice unavailable. Check the inbox before any further action.", file=sys.stderr)
+        return 1
+    print(json.dumps(record))
     return 0
 
 
@@ -274,6 +298,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_turn.add_argument("--upstream-url")
     p_turn.add_argument("--audit-proxy", action="store_true")
     p_turn.set_defaults(func=_cmd_turn)
+
+    p_advice = sub.add_parser("advice", help="Queue UTF-8 advice from stdin or read its receipt, without starting DSH")
+    p_advice.add_argument("--launcher", required=True, help="Absolute path of the configured DSH launcher")
+    p_advice.add_argument("--state-dir", required=True)
+    p_advice.add_argument("--ttl", type=int, default=3600, help="Lifetime in seconds (1 to 86400)")
+    p_advice.add_argument("--session-hash", help="Optional SHA-256 of the expected resumed session ID")
+    action = p_advice.add_mutually_exclusive_group(required=True)
+    action.add_argument("--prompt-name", action="append", help="Allowed prompt basename, repeatable")
+    action.add_argument("--receipt", help="Read the status of an existing advice reference")
+    p_advice.set_defaults(func=_cmd_advice)
 
     p_host = sub.add_parser("host", help="Mode B: Run supervised /goal host daemon")
     p_host.add_argument("--state-dir", required=True)
