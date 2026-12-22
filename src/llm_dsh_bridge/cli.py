@@ -181,6 +181,9 @@ def _cmd_turn(args: argparse.Namespace) -> int:
     selected = advice.claim(cfg.dsh_bin, args.state_dir, args.prompt_file, args.run_key, args.session_id)
     if selected:
         prompt_text += selected.text
+    from .continuation import completion_hint
+    hint = completion_hint(cfg.dsh_bin, args.state_dir, args.prompt_file, args.run_key, args.session_id)
+    prompt_text += hint
     summary = run_turn(
         cfg,
         prompt=prompt_text,
@@ -189,6 +192,8 @@ def _cmd_turn(args: argparse.Namespace) -> int:
         session_id=args.session_id,
         permission_mode=args.permission_mode,
     )
+    if hint:
+        summary["completion_hint"] = True
     if selected:
         selected.finish(summary)
     print(json.dumps(summary, indent=2, ensure_ascii=False))
