@@ -18,6 +18,7 @@ from typing import Any, Iterator
 from pydantic import BaseModel
 
 from .approval import ApprovalPolicy
+from .read_budget import ReadBudget, enabled as read_budget_enabled
 from .audit_proxy import AuditProxyServer
 from .config import DshSkillConfig
 from .sanitize import extract_error_hints, safe_label, sanitize_text
@@ -250,6 +251,18 @@ def run_turn(
         counts[etype] += 1
         data = event.get("data") if isinstance(event.get("data"), dict) else {}
 
+        if budget is not None and payload.get("sessionId") == session.id:
+            def remind(text):
+                if ((state_path / "STOP").exists() or (state_path.parent / "STOP").exists()
+                        or not read_budget_enabled(config.dsh_bin, state_path)):
+                    raise RuntimeError("Reminder disabled")
+                harness.client.session_prompt(
+                    session.id, [{"type": "text", "text": text}], time_zone=config.time_zone)
+
+            status = budget.observe(etype, data, remind)
+            if status:
+                _append_jsonl(events_path, log_lock, kind="read-budget", status=status)
+
         if etype == "tool/call":
             call_id = data.get("callId")
             if call_id:
@@ -304,6 +317,7 @@ def run_turn(
             if cur_dir != workdir:
                 session.set_working_directory(str(workdir))
 
+            budget = ReadBudget() if read_budget_enabled(config.dsh_bin, state_path) else None
             res = session.run(prompt, on_notification=_on_notification, time_zone=config.time_zone)
             safe_response = sanitize_text(res.final_response, max_len=16000)
             result_path.write_text(safe_response, encoding="utf-8")
