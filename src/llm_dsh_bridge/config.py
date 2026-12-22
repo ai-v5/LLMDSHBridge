@@ -47,6 +47,20 @@ class DshSkillConfig:
     api_key_env_var: str = "DSH_API_KEY"
     extra_env: dict[str, str] = field(default_factory=dict)
     deadline: str | None = None
+    effort_ceiling: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.effort_ceiling is None:
+            return
+        if self.effort_ceiling != "high":
+            raise ValueError("Unsupported effort ceiling")
+        # Apply after file, environment and caller overrides have been combined.
+        effort = (self.reasoning_effort or "high").strip().lower()
+        if effort in {"max", "xhigh"}:
+            effort = "high"
+        if effort not in {"off", "none", "minimal", "low", "medium", "high"}:
+            raise ValueError("Unknown reasoning effort")
+        self.reasoning_effort = effort
 
     def resolved_dsh_bin(self) -> str | None:
         return self.dsh_bin or detect_dsh_bin()
